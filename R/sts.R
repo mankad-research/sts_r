@@ -116,17 +116,17 @@
 #' \eqn{t} when the best bound so far has improved by less than
 #' \code{convTol}, relative to its absolute value, over the last
 #' \code{patience} iterations, and returns the iterate with the highest
-#' bound. The bound is not monotone for this model: the kappa M-step
-#' maximizes an l1-penalized Poisson approximation of the bound, with the
-#' penalty re-selected by AIC at every iteration, rather than the bound
-#' itself, and the bound can fall for one iteration or many. A test on the
-#' change over a single iteration then stops wherever one step happens to be
-#' small. On the Gadarian data, with three held-out splits and K = 3, 5 and
-#' 10, the windowed test with \code{patience = 20} stopped at iterations
-#' 78-173, a median 11 below the best bound over 300 iterations; sts 1.7.0's
-#' rule (stop when one step changes the bound by less than \code{convTol}
-#' or after 5 consecutive decreases) stopped at iterations 6-59 and once
-#' returned iteration 1. Changed in sts 1.7.1; see NEWS.
+#' bound. The bound is not monotone for this model: the kappa M-step moves
+#' toward the maximizer of an l1-penalized Poisson approximation of the
+#' bound, with the penalty re-selected by AIC at every iteration, rather than
+#' maximizing the bound itself, and the bound can fall for one iteration or
+#' many. A test on the change over a single iteration then stops wherever one
+#' step happens to be small. On the Gadarian data, with three held-out splits
+#' and K = 3, 5 and 10, the windowed test with \code{patience = 20} stopped
+#' at iterations 54-198, a median 0.4 below the best bound over 300
+#' iterations; sts 1.7.0's rule (stop when one step changes the bound by less
+#' than \code{convTol} or after 5 consecutive decreases) stopped at
+#' iterations 22-63, a median 14 below it. Changed in sts 1.7.1; see NEWS.
 #' @param kappaSolver Solver for the kappa M-step. \code{"cpp"} (default) uses
 #' a dedicated Poisson-lasso solver that exploits the separable structure of the
 #' aggregated design (one two-coefficient problem per topic, sharing the lambda
@@ -541,24 +541,25 @@ sts = function(prevalence_sentiment, initializationVar, corpus, K, maxIter = 500
       ## allow.neg.change = TRUE keeps that rule (and returns the last iterate).
       ##
       ## The default rule allows for a bound that is not monotone. The kappa
-      ## M-step maximizes an l1-penalized Poisson (DMR) approximation of the
-      ## bound with the penalty re-selected by AIC, not the bound itself, so
-      ## the bound rises and falls. With the bound of Chen and Mankad (2025,
-      ## Prop. 1; see NEWS 1.7.1) and the 1.7 defaults, Gadarian fits (three
-      ## held-out splits, K = 3, 5, 10, 300 iterations) decreased in 78-131
-      ## of 299 iterations, starting at iteration 2-4, with decreases about as
-      ## large as increases. On Yelp (K = 10) the bound peaked at iteration 61
-      ## and then fell at every iteration to 110; from the peak on, every kappa
-      ## update lowered it.
+      ## M-step moves toward the maximizer of an l1-penalized Poisson (DMR)
+      ## approximation of the bound with the penalty re-selected by AIC, not
+      ## of the bound itself, so the bound rises and falls. With the bound of
+      ## Chen and Mankad (2025, Prop. 1; see NEWS 1.7.1) and the 1.7.1
+      ## defaults, Gadarian fits (three held-out splits, K = 3, 5, 10, 300
+      ## iterations) decreased in 94-142 of 299 iterations, starting at
+      ## iteration 2. On Yelp (K = 10) the bound rose to its peak at
+      ## iteration 28 and then fell in 55 of the next 82 iterations.
       ##
       ## A single-step test (|delta| < convTol, or `patience` consecutive
       ## decreases, as in 1.7.0) therefore stops wherever one step happens to
-      ## be small: at iterations 6-59 on those Gadarian fits, once returning
-      ## iteration 1. The test below is on the best bound so far instead: stop
-      ## when it has improved by less than convTol (relative) over the last
-      ## `patience` iterations. With patience = 20 the same fits stopped at
-      ## iterations 78-173, a median 11 below the 300-iteration maximum,
-      ## and Yelp returned its maximum (iteration 61) at iteration 78.
+      ## be small: at iterations 22-63 on those Gadarian fits, a median 14
+      ## below the 300-iteration maximum (with 1.7.0's undamped kappa update
+      ## it once returned iteration 1). The test below is on the best bound so
+      ## far instead: stop when it has improved by less than convTol
+      ## (relative) over the last `patience` iterations. With patience = 20
+      ## the same fits stopped at iterations 54-198, a median 0.4 below the
+      ## 300-iteration maximum, and Yelp returned its maximum (iteration 28)
+      ## at iteration 47.
       ## The best-bound state is tracked and returned.
       if (allow.neg.change) {
         converge <- delta < conv_criteria

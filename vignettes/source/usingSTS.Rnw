@@ -85,7 +85,9 @@ of the $\hat{\bm u}_d$ around their fitted means.
 aggregated within the levels of the initialization variable, and each word's
 coefficients are estimated by a Poisson regression with an $\ell_1$
 (lasso) penalty, chosen by AIC along a regularization path. This is the
-distributed multinomial regression approximation of \citet{Taddy2015}.
+distributed multinomial regression approximation of \citet{Taddy2015}. The
+new $\bm\kappa$ is the average of these estimates and the previous
+$\bm\kappa$ (a half-step), as in all releases except 1.7.0.
 \end{itemize}
 The fit is tracked through the approximate evidence lower bound of
 \citet[Proposition~1]{ChenMankad2025},
@@ -155,7 +157,7 @@ The main components of the fitted object are:
 \item \code{alpha}: the $D\times(2K-1)$ matrix of the $\hat{\bm u}_d$
 (prevalence logits, then sentiment-discourse values);
 \item \code{gamma}: $\hat{\bm\Gamma}$, labelled by covariate and topic, also
-returned by \code{coef(fit)};
+returned by \code{coef(fit, standardize = FALSE)};
 \item \code{kappa}: the list \code{kappa\_t}, \code{kappa\_s} of $V\times K$
 matrices; \code{mv}: the $m_v$;
 \item \code{sigma} and \code{sigma\_inv}: $\hat{\bm\Sigma}$ and its inverse;
@@ -170,13 +172,18 @@ $\bm\kappa$.
 <<coef>>=
 coef(fit, "sentiment")
 @
+By default \code{coef()} divides each sentiment-discourse column by the
+standard deviation of that topic's values under the fitted prior
+(Section~\ref{sec:effects}); \code{standardize = FALSE} returns the columns
+of $\hat{\bm\Gamma}$ as stored.
 
 \section{Convergence}\label{sec:convergence}
 
 $\mathcal B$ is not monotone for this model, and \code{sts()} is designed for
-that. The $\bm\kappa$ M-step maximizes a penalized Poisson approximation
-rather than $\mathcal B$ itself, and the penalty is re-selected by AIC at
-every iteration, so the bound can fall for one iteration or for many. (The
+that. The $\bm\kappa$ M-step moves halfway toward the maximizer of a
+penalized Poisson approximation rather than maximizing $\mathcal B$ itself,
+and the penalty is re-selected by AIC at every iteration, so the bound can
+fall for one iteration or for many. (The
 E-step maximizes $f_d$ rather than $f_d-\frac12\log\det(-\bm H_d)$, which can
 lower it slightly too.) A test on the change over one iteration would stop
 wherever one step happens to be small. \code{sts()} instead tracks the best
@@ -256,7 +263,7 @@ docs <- findRepresentativeDocs(fit, out$meta$open.ended.response, topic = 1, n =
 docs[, c("index", "sentiment_quartile")]
 @
 
-\subsection{Covariate effects}
+\subsection{Covariate effects}\label{sec:effects}
 
 The point estimates $\hat{\bm\Gamma}$ ignore the uncertainty in the
 document-level variables. \code{estimateRegns()} accounts for it by the
@@ -273,6 +280,22 @@ set.seed(1)
 regns <- estimateRegns(fit, ~ treatment * pid_rep, out)
 printRegnTables(regns, topics = 1)
 @
+
+The sentiment-discourse tables are standardized: each topic's draws are
+divided by $\sqrt{V_k}$, with $V_k=\mathrm{Var}_d(\hat\mu_{dk})+\hat\Sigma_{kk}$ the
+variance of that topic's sentiment-discourse values under the fitted prior,
+so a coefficient is the change, in standard deviations of the topic's
+sentiment-discourse, per unit of the covariate. The reason is that the
+bound does not identify the scale of these values. Multiplying topic $k$'s
+values by $c$ and dividing its $\kappa^{(s)}$ by $c$, with $\bm\Gamma$ and
+$\bm\Sigma$ rescaled to match, leaves $\mathcal B$ and every word distribution
+unchanged; only the lasso penalty of the $\bm\kappa$ step and the point where
+the fit stops set the scale, and they set it separately for each topic. Raw
+coefficients therefore cannot be compared across topics, or across fits, by
+their size. The standardized ones do not depend on the scale, and signs,
+$t$ values and $p$ values are the same either way. \code{estimateRegns(...,
+standardize = FALSE)} reports the model's own scale, and \code{attr(regns,
+"scale")} holds the divisors.
 
 The result has \code{coef()}, \code{vcov()}, \code{confint()} and
 \code{as.data.frame()} methods.
@@ -377,7 +400,9 @@ faster when \code{logZ = "exact"}.
 
 Version 1.7 made estimation much faster and changed several defaults;
 1.7.1 corrected the reported bound, the stopping rule, the accuracy of the
-tables at large $S_k$ and the covariance used by \code{estimateRegns()}. The
+tables at large $S_k$ and the covariance used by \code{estimateRegns()},
+restored the damped $\bm\kappa$ update and standardizes the
+sentiment-discourse coefficients. The
 \code{NEWS} file lists every change and its effect on results. In short:
 \begin{itemize}
 \item Up to 1.7.0, the reported bound used the term
@@ -388,14 +413,19 @@ depend on it, but the stopping point and the returned iterate did.
 \item Up to 1.7.0, \code{estimateRegns()} drew with $\hat{\bm\Sigma}$, the
 prior covariance, which overstates the uncertainty in the document-level
 variables. \code{options(sts.regnsSigma = "prior")} restores it.
-\item 1.7 removed a half-step damping of the $\bm\kappa$ update that 1.1--1.6
-applied, and replaced a non-converging solver in the anchor-word
-initialization; \code{options(sts.kappaDamping = 0.5)} and
-\code{options(sts.recoverL2 = "expgrad")} restore them.
+\item 1.7.0 removed the half-step damping of the $\bm\kappa$ update that
+1.1--1.6 applied; 1.7.1 restores it, because the damped update reached a
+higher bound and better held-out fit on the Yelp example of the package
+paper. \code{options(sts.kappaDamping = 0)} gives 1.7.0's update.
+\item 1.7 replaced a non-converging solver in the anchor-word
+initialization; \code{options(sts.recoverL2 = "expgrad")} restores it.
+\item Up to 1.7.0, \code{estimateRegns()} and \code{coef()} reported the
+sentiment-discourse coefficients on the model's own scale;
+\code{standardize = FALSE} does so.
 \end{itemize}
 A fit of \pkg{sts}~1.6 is reproduced, up to floating-point reassociation, by
 <<recipe16, eval=FALSE>>=
-options(sts.kappaDamping = 0.5, sts.recoverL2 = "expgrad", sts.bound = "1.6")
+options(sts.recoverL2 = "expgrad", sts.bound = "1.6")
 fit16 <- sts(~ treatment * pid_rep, ~ noTreatment, out, K = 3,
              kappaSolver = "glmnet", logZ = "exact",
              allow.neg.change = TRUE, maxIter = 100)

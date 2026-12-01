@@ -1,5 +1,51 @@
 # sts 1.7.1
 
+## The kappa update is damped again
+
+* The kappa M-step again sets kappa to the average of the new lasso
+  solution and the previous kappa (a half-step), as sts 1.1 to 1.6 did; the
+  first update, at initialization, averages with zero. 1.7.0 had replaced
+  kappa by the lasso solution, on the grounds that the half-step kept the
+  M-step from maximizing the bound and that bounds were higher and held-out
+  fit equal or better without it. Neither holds up with the corrected bound
+  below. The undamped step does not maximize the bound either (it maximizes
+  a penalized Poisson approximation of it). On the Yelp example of the
+  package paper (K = 10, three held-out splits, 100 iterations each) the
+  damped update reached a bound about 10,000 higher (0.1%) and held-out
+  log-likelihood 0.008 per token higher on two splits, and on the third was
+  within 121 in the bound and 0.0025 higher in held-out fit. Across the
+  same comparisons the stopping rule changed held-out fit by at most 0.0014
+  and the initialization solver by at most 0.004. On the Gadarian data
+  (nine fits, 250 iterations) the damped update reached the higher bound in
+  seven, with no consistent difference in held-out fit.
+* `options(sts.kappaDamping = 0)` gives 1.7.0's update. Fits differ from
+  1.7.0's.
+* With the damped update, fits started from 1.7's convergent RecoverL2
+  solution had lower held-out fit than fits started from 1.6's
+  exponentiated-gradient solution on the Gadarian data (mean -0.013 per
+  token over 27 fits, 95% interval -0.023 to -0.004) and higher on the
+  three Yelp splits (+0.002 to +0.004). On Gadarian the old solver does not
+  converge, and its result depends on rounding. `options(sts.recoverL2 =
+  "expgrad")` restores it.
+
+## Standardized sentiment-discourse coefficients
+
+* `estimateRegns()` and `coef()` now report the sentiment-discourse
+  coefficients in standard deviations of each topic's sentiment-discourse
+  values under the fitted prior, sqrt(Var_d(mu_dk) + Sigma_kk). The bound
+  does not identify the scale of a topic's values: multiplying them by c and
+  dividing the topic's kappa_s by c, with Gamma and Sigma rescaled to match,
+  leaves the bound and every word distribution unchanged. The scale is set
+  only by the lasso penalty of the kappa step and by where the fit stops,
+  separately for each topic, so raw coefficients differ between topics by
+  arbitrary factors. On the Yelp example the coefficients of the star rating
+  on the ten topics ranged from 1.0 to 2.6 raw and from 0.43 to 0.61
+  standardized. Standardized coefficients do not depend on the scale; signs,
+  t values and p values are the same either way.
+* `standardize = FALSE` gives the model's scale, as in 1.7.0 and earlier.
+  The divisors are in `attr(x, "scale")` of the `estimateRegns()` result,
+  and `printRegnTables()` says when the tables are standardized.
+
 ## Bug fix: the reported bound
 
 * The bound reported in `elbo` (and used by the stopping rule and to choose
@@ -13,18 +59,18 @@
   ELBO: it grows without limit as Sigma shrinks, and it often fell in the
   (Gamma, Sigma) update. The Proposition 1 bound cannot fall in the Sigma
   update. Gamma is updated by stm's variational linear regression, which
-  shrinks the coefficients, so the joint update can lower it: it did not in
-  the default fits we traced, but did in a diagnostic run with the
-  least-penalized kappa, where least squares for Gamma removed every such
-  decrease.
+  shrinks the coefficients, so the joint update can lower it. In the
+  default fits we traced it did so only where a document's Hessian needed
+  the diagonal fix-up (4 of 2,700 updates); it did more often in a
+  diagnostic run with the least-penalized kappa, where least squares for
+  Gamma removed every such decrease.
 * The estimates at any given iteration are unchanged, but the reported
   values, the iteration at which a fit stops and the iterate it returns can
   differ from 1.7.0. `diagnostics$elboLap` is the new Laplace term.
 * Internal option `options(sts.bound = "1.6")` restores the old term, for
   reproducing earlier fits. To reproduce an sts 1.6 fit, use
   `kappaSolver = "glmnet"`, `logZ = "exact"`, `allow.neg.change = TRUE`,
-  `maxIter = 100` and
-  `options(sts.kappaDamping = 0.5, sts.recoverL2 = "expgrad", sts.bound = "1.6")`.
+  `maxIter = 100` and `options(sts.recoverL2 = "expgrad", sts.bound = "1.6")`.
 
 ## Stopping rule
 
@@ -34,21 +80,22 @@
   with the highest bound. The default `patience` is now 20 (5 in 1.7.0).
   1.7.0 stopped when a single iteration changed the bound by less than
   `convTol`, or after `patience` consecutive decreases.
-* Why: the bound is not monotone. The kappa M-step maximizes an l1-penalized
-  Poisson approximation of the bound, with the penalty re-selected by AIC,
-  rather than the bound itself. With the corrected bound this shows up
-  throughout a fit, not only near the end.
+* Why: the bound is not monotone. The kappa M-step moves toward the
+  maximizer of an l1-penalized Poisson approximation of the bound, with the
+  penalty re-selected by AIC, rather than maximizing the bound itself. With
+  the corrected bound this shows up throughout a fit, not only near the end.
   * On the Gadarian data (three held-out splits, K = 3, 5, 10, 300
-    iterations) the bound decreased in 78-131 of 299 iterations, starting at
-    iteration 2-4.
+    iterations) the bound decreased in 94-142 of 299 iterations, starting at
+    iteration 2.
   * Applied to the corrected bound, 1.7.0's rule would have stopped those
-    fits at iterations 6-59, one of them at iteration 6 returning iteration
-    1. The new rule stops them at iterations 78-173, a median 11 below the
-    best bound over 300 iterations.
+    fits at iterations 22-63, with the returned bound a median 14 below the
+    best over 300 iterations. The new rule stops them at iterations 54-198,
+    a median 0.4 below it. (With 1.7.0's undamped kappa update, 1.7.0's rule
+    stopped one of them at iteration 6 and returned iteration 1.)
   * On the Yelp example of the package paper (K = 10, one held-out split)
-    the bound peaks at iteration 61 and then falls at every iteration through
-    110, the last one run. 1.7.1 stops at iteration 78 and returns iteration
-    61. 1.7.0 stopped at iteration 41 and returned iteration 36.
+    the bound rises at every iteration to its peak at iteration 28 and then
+    falls in 55 of the next 82. 1.7.1 stops at iteration 47 and returns
+    iteration 28.
 * The per-iteration warning when the bound decreased is gone; a decrease is
   expected. `diagnostics$elbo` records the bound at every iteration.
 * `allow.neg.change = TRUE` still restores 1.6's rule: stop at the first
@@ -61,17 +108,20 @@
   |kappa_s| of topic k. The interpolation error depends on the step only
   through h S_k (it is of order (h S_k)^6 in the value), and 1.7.0 used the
   same step for every topic. That was accurate while S_k was of order 1-10,
-  as on the Yelp example (S at most 11.5), but S_k can reach the hundreds
-  when a rare word's coefficient grows on a small corpus: in five of nine
-  Gadarian fits run for 300 iterations S passed 100, up to 612. At 54
-  states along those fits the 1.7.0 tables were off by up to 2.4 in the
-  bound (1.4e-4 of its value) and 0.03 in alpha; with the new step, by at
-  most 2.2e-7 in the bound and 2.1e-7 in alpha, against exact sums.
+  as on the Yelp example (S at most 5.8 with the 1.7.1 defaults), but S_k
+  can reach the hundreds when a rare word's coefficient grows on a small
+  corpus: in three of nine Gadarian fits run for 300 iterations S passed
+  100, up to 273 (and up to 612 with 1.7.0's undamped kappa update). At 54
+  states along those fits the 1.7.0 tables were off by up to 0.018 in the
+  bound and 0.006 in alpha (2.4 and 0.03 along the undamped fits); with the
+  new step, by at most 1.9e-7 in the bound and 7.7e-8 in alpha, against
+  exact sums.
 * Because the fits are sensitive to rounding-level changes at AIC near-ties,
-  the more accurate tables also change fits where S_k stays moderate: on the
-  Yelp example S reached 11.5 at iteration 20, where the new step is 0.0087
-  instead of 0.01, and the fit now returns iteration 61 instead of 62
-  (held-out log-likelihood -6.5109 instead of -6.5107).
+  the more accurate tables can also change fits where S_k stays moderate:
+  on the Yelp example with 1.7.0's undamped update, S reached 11.5 at
+  iteration 20, where the new step is 0.0087 instead of 0.01, and the fit
+  returned iteration 61 instead of 62 (held-out log-likelihood -6.5109
+  instead of -6.5107).
 * `logZ = "auto"` now decides for each topic at every E-step whether to
   tabulate it (when the table is cheaper than summing over the vocabulary
   for every document, as estimated by 1.7.0's rule) or to use the exact
@@ -94,9 +144,9 @@
   prior covariance, which also contains the spread of the documents around
   their fitted means; it overstated the uncertainty, so standard errors
   were too large. With the new draws the standard errors of the covariate
-  effects are a median 3-9% smaller on the Gadarian data (K = 3, 5) and
-  17-18% smaller on the Yelp example of the package paper (K = 10; range
-  4-25%); the estimates change only by simulation noise.
+  effects are a median 2-9% smaller on the Gadarian data (K = 3, 5) and
+  10-16% smaller on the Yelp example of the package paper (K = 10; from 25%
+  smaller to 6% larger); the estimates change only by simulation noise.
   `options(sts.regnsSigma = "prior")` restores the old draws.
 
 ## Package
@@ -182,7 +232,7 @@ about 517 s in sts 1.6 (96x and 181x).
   estimate and the previous one at each M-step. This half-step is not part of
   the method of Chen and Mankad (2025) and meant the M-step did not maximize
   the bound; it has been removed. Bounds are higher, and held-out likelihood is
-  equal or slightly better on the test corpora.
+  equal or slightly better on the test corpora. (Restored in 1.7.1; see there.)
 * **`estimateRegns()` prevalence tables (bug fix).** When simulated topic
   proportions were formed, the reference topic's logit was set to 1 instead of
   0, inflating topic K's proportion and biasing all prevalence estimates. Fixed;

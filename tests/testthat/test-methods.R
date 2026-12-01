@@ -139,7 +139,7 @@ test_that("standardized sentiment-discourse coefficients do not depend on the un
   expect_equal(coef(r, type = "prevalence"), coef(r0, type = "prevalence"))
   expect_equal(unname(coef(r, type = "sentiment")), unname(sweep(coef(r0, type = "sentiment"), 2, s, "/")))
   for (k in 4:6) expect_equal(r[[k]][, 3:4], r0[[k]][, 3:4])
-  expect_output(print(r), "standard deviations of each topic")
+  expect_output(print(r), "standardized: in standard deviations")
   ## rescaling a topic (the bound is flat in this direction) changes the raw
   ## coefficients by the factor and leaves the standardized ones unchanged
   f2 <- rescale_topic(f, 2, 7)

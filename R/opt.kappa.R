@@ -6,9 +6,7 @@
 # is the average of the lasso solution and the previous kappa (a half-step),
 # as in sts 1.1-1.6; the first update, at initialization, averages with zero.
 # sts 1.7.0 replaced kappa by the lasso solution instead (internal option
-# sts.kappaDamping = 0 restores that). On the Yelp example of the package
-# paper the damped update reached a higher bound and better held-out fit on
-# two of three held-out splits and matched it on the third; see NEWS 1.7.1.
+# sts.kappaDamping = 0 restores that); see NEWS 1.7.1.
 
 
 # glmnet() with maxit and thresh passed the way the installed glmnet expects.

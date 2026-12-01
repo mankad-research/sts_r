@@ -85,9 +85,7 @@ of the $\hat{\bm u}_d$ around their fitted means.
 aggregated within the levels of the initialization variable, and each word's
 coefficients are estimated by a Poisson regression with an $\ell_1$
 (lasso) penalty, chosen by AIC along a regularization path. This is the
-distributed multinomial regression approximation of \citet{Taddy2015}. The
-new $\bm\kappa$ is the average of these estimates and the previous
-$\bm\kappa$ (a half-step), as in all releases except 1.7.0.
+distributed multinomial regression approximation of \citet{Taddy2015}.
 \end{itemize}
 The fit is tracked through the approximate evidence lower bound of
 \citet[Proposition~1]{ChenMankad2025},
@@ -401,8 +399,7 @@ faster when \code{logZ = "exact"}.
 Version 1.7 made estimation much faster and changed several defaults;
 1.7.1 corrected the reported bound, the stopping rule, the accuracy of the
 tables at large $S_k$ and the covariance used by \code{estimateRegns()},
-restored the damped $\bm\kappa$ update and standardizes the
-sentiment-discourse coefficients. The
+and reports standardized sentiment-discourse coefficients. The
 \code{NEWS} file lists every change and its effect on results. In short:
 \begin{itemize}
 \item Up to 1.7.0, the reported bound used the term
@@ -413,11 +410,6 @@ depend on it, but the stopping point and the returned iterate did.
 \item Up to 1.7.0, \code{estimateRegns()} drew with $\hat{\bm\Sigma}$, the
 prior covariance, which overstates the uncertainty in the document-level
 variables. \code{options(sts.regnsSigma = "prior")} restores it.
-\item 1.7.0 removed the half-step damping of the $\bm\kappa$ update that
-1.1--1.6 applied; 1.7.1 restores it, because with the corrected bound the
-damped update reached a higher bound and better held-out fit on larger
-corpora in our comparisons. \code{options(sts.kappaDamping = 0)} gives
-1.7.0's update.
 \item 1.7 replaced a non-converging solver in the anchor-word
 initialization; \code{options(sts.recoverL2 = "expgrad")} restores it.
 \item Up to 1.7.0, \code{estimateRegns()} and \code{coef()} reported the

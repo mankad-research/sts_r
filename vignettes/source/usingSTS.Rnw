@@ -414,9 +414,10 @@ depend on it, but the stopping point and the returned iterate did.
 prior covariance, which overstates the uncertainty in the document-level
 variables. \code{options(sts.regnsSigma = "prior")} restores it.
 \item 1.7.0 removed the half-step damping of the $\bm\kappa$ update that
-1.1--1.6 applied; 1.7.1 restores it, because the damped update reached a
-higher bound and better held-out fit on the Yelp example of the package
-paper. \code{options(sts.kappaDamping = 0)} gives 1.7.0's update.
+1.1--1.6 applied; 1.7.1 restores it, because with the corrected bound the
+damped update reached a higher bound and better held-out fit on larger
+corpora in our comparisons. \code{options(sts.kappaDamping = 0)} gives
+1.7.0's update.
 \item 1.7 replaced a non-converging solver in the anchor-word
 initialization; \code{options(sts.recoverL2 = "expgrad")} restores it.
 \item Up to 1.7.0, \code{estimateRegns()} and \code{coef()} reported the

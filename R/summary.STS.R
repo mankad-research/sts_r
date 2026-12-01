@@ -45,9 +45,18 @@ print.STS <- function(x,...) {
 #' \code{\link{estimateRegns}}, whose prevalence tables are on the scale of the
 #' topic proportions rather than the log-ratio scale used here.
 #'
+#' The scale of each topic's sentiment-discourse values is not identified (see
+#' \code{\link{estimateRegns}}), so by default the sentiment-discourse columns
+#' are divided by the standard deviation of the topic's values under the
+#' fitted prior, \eqn{\sqrt{\mathrm{Var}_d(\mu_{dk}) + \Sigma_{kk}}}{sqrt(Var_d(mu_dk) + Sigma_kk)},
+#' as \code{estimateRegns()} does.
+#'
 #' @param object An STS object.
 #' @param type \code{"both"} (default), \code{"prevalence"} or
 #' \code{"sentiment"}.
+#' @param standardize Logical; if \code{TRUE} (default) the
+#' sentiment-discourse columns are standardized as described above.
+#' \code{FALSE} returns \code{object$gamma} unchanged.
 #' @param \dots Ignored.
 #'
 #' @return A matrix with one row per coefficient (intercept first) and one
@@ -55,13 +64,19 @@ print.STS <- function(x,...) {
 #' topic K, and the sentiment-discourse of topics 1 to K.
 #' @importFrom stats coef
 #' @export
-coef.STS <- function(object, type = c("both", "prevalence", "sentiment"), ...) {
+coef.STS <- function(object, type = c("both", "prevalence", "sentiment"), standardize = TRUE, ...) {
   .check_sts(object)
   type <- match.arg(type)
+  if (!is.logical(standardize) || length(standardize) != 1L || is.na(standardize))
+    stop("'standardize' must be TRUE or FALSE.", call. = FALSE)
   K <- .sts_K(object)
   g <- object$gamma
   if (is.null(colnames(g)))   # fits from sts <= 1.6
     colnames(g) <- c(sprintf("Topic %d prevalence", seq_len(K - 1)), sprintf("Topic %d sentiment", seq_len(K)))
+  if (standardize) {
+    sidx <- seq_len(K) + K - 1
+    g[, sidx] <- sweep(g[, sidx, drop = FALSE], 2, .sentiment_scale(object), "/")
+  }
   switch(type, both = g,
          prevalence = g[, seq_len(K - 1), drop = FALSE],
          sentiment  = g[, seq_len(K) + K - 1, drop = FALSE])

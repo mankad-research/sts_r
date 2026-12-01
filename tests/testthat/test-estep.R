@@ -90,12 +90,17 @@ test_that("the Newton E-step reaches the BFGS optimum", {
   f <- gad_fit(); cp <- gad_corpus()
   b <- run_estep(f, cp, logZMode = 0L, optimizer = 0L)
   n <- run_estep(f, cp, logZMode = 0L, optimizer = 1L)
-  expect_equal(n$elbo, b$elbo, tolerance = 1e-6)
+  ## the objective the E-step maximizes agrees closely, and Newton's is not lower
+  expect_equal(n$elboObj, b$elboObj, tolerance = 1e-7)
+  expect_gt(n$elboObj, b$elboObj - 1e-8 * abs(b$elboObj))
   ## BFGS stops on a relative change in the objective of 1.5e-8, which leaves
-  ## alpha accurate to roughly 1e-4 to 1e-3 in weakly identified directions;
-  ## Newton converges further. The per-document objective can also have more
-  ## than one local maximum, so allow a small fraction of documents to differ.
+  ## alpha accurate to roughly 1e-4 to 1e-3 in weakly identified directions
+  ## (at this state, after five damped kappa updates, a median 1e-3); Newton
+  ## converges further. The Laplace term, and so the bound, depends on alpha
+  ## there. The per-document objective can also have more than one local
+  ## maximum, so allow a small fraction of documents to differ.
+  expect_equal(n$elbo, b$elbo, tolerance = 1e-5)
   d <- apply(abs(n$alpha - b$alpha), 1, max)
-  expect_lt(median(d), 1e-3)
+  expect_lt(median(d), 3e-3)
   expect_gt(mean(d < 1e-2), 0.98)
 })

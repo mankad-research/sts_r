@@ -38,6 +38,9 @@ printRegnTables <- function(x, topics = NULL, digits = max(3L, getOption("digits
   } else {
     prevSentIndex <- c(topics, topics + K)
   }
+  if (isTRUE(attr(x, "standardized")))
+    cat("Sentiment-discourse coefficients are in standard deviations of each topic's",
+        "sentiment-discourse values (estimateRegns(standardize = FALSE) for the model's scale).\n")
   for(i in prevSentIndex) {
     if (i <= K) {
       cat(sprintf("\nTopic %d prevalence:\n", i))

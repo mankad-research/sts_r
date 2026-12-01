@@ -97,7 +97,9 @@ test_that("the tables stay accurate when one word's kappa_s is in the hundreds",
 })
 
 test_that("auto evaluates a topic exactly when its table would cost more", {
-  b <- big_kappa(); cp <- gad_corpus(); f <- b$fit
+  ## place the large coefficient where topic 1's documents are, so that the
+  ## table's accuracy there affects the bound
+  b <- big_kappa(at = stats::median(gad_fit()$alpha[, 3])); cp <- gad_corpus(); f <- b$fit
   f$kappa$kappa_t <- b$kt; f$kappa$kappa_s <- b$ks
   ex <- run_estep(f, cp, logZMode = 0L, maxit = 0L)
   au <- run_estep(f, cp, logZMode = 2L, maxit = 0L)
@@ -109,7 +111,7 @@ test_that("auto evaluates a topic exactly when its table would cost more", {
   expect_true(is.na(au$logZSpacingByTopic[1]))
   expect_equal(tb$logZExactTopics, 0)
   expect_equal(au$elbo, ex$elbo, tolerance = 1e-10)
-  expect_equal(tb$elbo, ex$elbo, tolerance = 5e-9)
-  ## 160x on Linux, 70x on Windows (the forced tables differ by platform at 1e-5)
-  expect_gt(abs(old$elbo - ex$elbo), 20 * abs(tb$elbo - ex$elbo))
+  expect_equal(tb$elbo, ex$elbo, tolerance = 5e-8)
+  ## about 5000x on Linux (the forced tables differ by platform at 1e-5)
+  expect_gt(abs(old$elbo - ex$elbo), 100 * abs(tb$elbo - ex$elbo))
 })

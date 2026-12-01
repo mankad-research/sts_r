@@ -73,17 +73,22 @@ test_that("the M-step gives identical results on one and two threads", {
   expect_identical(cpp_mstep(s, cores = 1L), cpp_mstep(s, cores = 2L))
 })
 
-test_that("the M-step replaces kappa; damping = 0.5 restores the sts 1.6 half-step", {
+test_that("the M-step takes the sts 1.6 half-step; damping = 0 replaces kappa", {
   s <- mstep_state()
   r0 <- cpp_mstep(s, damping = 0)
   r5 <- cpp_mstep(s, damping = 0.5)
   expect_equal(r5$kappa_t, (r0$kappa_t + s$kappa$kappa_t) / 2, tolerance = 1e-14)
   expect_equal(r5$kappa_s, (r0$kappa_s + s$kappa$kappa_s) / 2, tolerance = 1e-14)
   expect_identical(r0$lambda, r5$lambda)
-  ## opt.kappa() uses no damping unless the internal option asks for it
+  ## opt.kappa() averages with the previous kappa by default (as sts 1.1-1.6
+  ## and 1.7.1); the internal option sts.kappaDamping = 0 gives 1.7.0's update
   k <- sts:::opt.kappa(s$phi, s$alphaS, s$kappa, numGroups = s$numGroups, group = s$group,
                        V = length(s$mv), mv = s$mv)
-  expect_identical(unclass(k)[c("kappa_t", "kappa_s")], list(kappa_t = r0$kappa_t, kappa_s = r0$kappa_s))
+  expect_identical(unclass(k)[c("kappa_t", "kappa_s")], list(kappa_t = r5$kappa_t, kappa_s = r5$kappa_s))
+  old <- options(sts.kappaDamping = 0); on.exit(options(old))
+  k0 <- sts:::opt.kappa(s$phi, s$alphaS, s$kappa, numGroups = s$numGroups, group = s$group,
+                        V = length(s$mv), mv = s$mv)
+  expect_identical(unclass(k0)[c("kappa_t", "kappa_s")], list(kappa_t = r0$kappa_t, kappa_s = r0$kappa_s))
 })
 
 test_that("the glmnet and C++ solvers give the same M-step on most words", {

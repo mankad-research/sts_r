@@ -74,9 +74,11 @@ expected word-topic counts aggregated within the levels of
 \code{initializationVar}, with an L1 penalty whose strength is chosen by AIC
 along a regularization path. This uses the factorized Poisson approximation
 to the multinomial of Taddy (2013), Distributed Multinomial Regression; see
-Chen and Mankad (2025) on the implementation here. The new coefficients
-replace the old ones at each M-step (sts 1.1 to 1.6 averaged them with the
-previous values). The \code{"adjusted"} option was removed in sts 1.7; it
+Chen and Mankad (2025) on the implementation here. At each M-step the new
+kappa is the average of the lasso solution and the previous kappa (a
+half-step), as in sts 1.1 to 1.6; sts 1.7.0 used the lasso solution
+alone, and the internal option \code{options(sts.kappaDamping = 0)}
+restores that. The \code{"adjusted"} option was removed in sts 1.7; it
 now gives a warning and uses \code{"lasso"}.}
 
 \item{verbose}{A logical flag indicating whether information should be
@@ -134,8 +136,8 @@ tracks the best bound seen, returns that iterate and stops by the windowed
 test described under \code{patience}. \code{TRUE} restores the 1.6 rule:
 stop at the first decrease (or at an increase smaller than \code{convTol})
 and return the last iterate. (Results from sts 1.6 are not reproduced
-exactly in any case: 1.7 also changed the kappa update; see
-\code{kappaEstimation} and NEWS.)}
+exactly in any case: 1.7 also changed the initialization solver, the
+log-partition computation and the reported bound; see NEWS.)}
 
 \item{patience}{Length of the window for the stopping test, when
 \code{allow.neg.change = FALSE}; default 20. The fit stops at iteration

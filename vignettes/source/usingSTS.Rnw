@@ -178,10 +178,10 @@ of $\hat{\bm\Gamma}$ as stored.
 \section{Convergence}\label{sec:convergence}
 
 $\mathcal B$ is not monotone for this model, and \code{sts()} is designed for
-that. The $\bm\kappa$ M-step moves halfway toward the maximizer of a
-penalized Poisson approximation rather than maximizing $\mathcal B$ itself,
-and the penalty is re-selected by AIC at every iteration, so the bound can
-fall for one iteration or for many. (The
+that. The $\bm\kappa$ M-step does not maximize $\mathcal B$: it is based on
+a penalized Poisson approximation of it, and the penalty is re-selected by
+AIC at every iteration, so the bound can fall for one iteration or for many.
+(The
 E-step maximizes $f_d$ rather than $f_d-\frac12\log\det(-\bm H_d)$, which can
 lower it slightly too.) A test on the change over one iteration would stop
 wherever one step happens to be small. \code{sts()} instead tracks the best

@@ -4,13 +4,22 @@
 \alias{coef.STS}
 \title{Coefficients of an STS Model}
 \usage{
-\method{coef}{STS}(object, type = c("both", "prevalence", "sentiment"), ...)
+\method{coef}{STS}(
+  object,
+  type = c("both", "prevalence", "sentiment"),
+  standardize = TRUE,
+  ...
+)
 }
 \arguments{
 \item{object}{An STS object.}
 
 \item{type}{\code{"both"} (default), \code{"prevalence"} or
 \code{"sentiment"}.}
+
+\item{standardize}{Logical; if \code{TRUE} (default) the
+sentiment-discourse columns are standardized as described above.
+\code{FALSE} returns \code{object$gamma} unchanged.}
 
 \item{\dots}{Ignored.}
 }
@@ -29,4 +38,10 @@ These are point estimates. For standard errors and tests that account for
 the uncertainty in the latent document-level variables, use
 \code{\link{estimateRegns}}, whose prevalence tables are on the scale of the
 topic proportions rather than the log-ratio scale used here.
+
+The scale of each topic's sentiment-discourse values is not identified (see
+\code{\link{estimateRegns}}), so by default the sentiment-discourse columns
+are divided by the standard deviation of the topic's values under the
+fitted prior, \eqn{\sqrt{\mathrm{Var}_d(\mu_{dk}) + \Sigma_{kk}}}{sqrt(Var_d(mu_dk) + Sigma_kk)},
+as \code{estimateRegns()} does.
 }

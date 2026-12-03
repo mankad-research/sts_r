@@ -4,7 +4,14 @@
 \alias{estimateRegns}
 \title{Regression Table Estimation}
 \usage{
-estimateRegns(object, prevalence_sentiment, corpus, nsims = 25, nsims_se = 250)
+estimateRegns(
+  object,
+  prevalence_sentiment,
+  corpus,
+  nsims = 25,
+  nsims_se = 250,
+  standardize = TRUE
+)
 }
 \arguments{
 \item{object}{an sts object}
@@ -26,13 +33,22 @@ appears. This is the format produced by \code{\link{prepDocuments}}.}
 
 \item{nsims_se}{Number of draws from each regression's sampling distribution
 per document-level draw; default 250.}
+
+\item{standardize}{Logical. If \code{TRUE} (default), the
+sentiment-discourse regressions are reported in standard deviations of
+each topic's sentiment-discourse values: every draw for topic \eqn{k} is
+divided by \eqn{\sqrt{V_k}}{sqrt(V_k)}, where \eqn{V_k}{V_k} is the
+variance of those values across documents under the fitted prior (see
+Details). \code{FALSE} reports them on the model's own scale, as sts 1.7.0
+and earlier did. Prevalence tables are not affected.}
 }
 \value{
 An object of class \code{"STSRegns"}: a list of \eqn{2K}
 coefficient tables (columns Estimate, Std. Error, t value, Pr(>|t|)), named
 \code{"Topic k prevalence"} and \code{"Topic k sentiment"}. The first \eqn{K}
 are for prevalence (the expected topic proportions) and the last \eqn{K} for
-sentiment-discourse. It has \code{print}, \code{coef}, \code{vcov},
+sentiment-discourse, standardized unless \code{standardize = FALSE}. It
+has \code{print}, \code{coef}, \code{vcov},
 \code{confint} and \code{as.data.frame} methods, and can be indexed like
 the plain list returned by sts 1.6 and earlier.
 }
@@ -46,12 +62,43 @@ assess how document-level meta-data determine prevalence and sentiment/discourse
 The regressions account for uncertainty in the latent document-level
 variables by the method of composition: \code{nsims} times, the prevalence
 and sentiment-discourse values of every document are drawn from a normal
-distribution centred at their estimates with covariance \code{object$sigma},
-each outcome is regressed on the covariates, and \code{nsims_se} draws are
-taken from each fitted regression's sampling distribution. Estimates and
-standard errors are the mean and standard deviation of the pooled draws.
-Results depend on the random number generator; call \code{set.seed()} first
-for reproducible tables.
+distribution centred at their estimates, each outcome is regressed on the
+covariates, and \code{nsims_se} draws are taken from each fitted
+regression's sampling distribution. Estimates and standard errors are the
+mean and standard deviation of the pooled draws. Results depend on the
+random number generator; call \code{set.seed()} first for reproducible
+tables.
+
+The draws share one covariance matrix, the average of the documents'
+variational (Laplace) covariances. It is computed as
+\eqn{\Sigma - \frac{1}{D}\sum_d (\alpha_d - \mu_d)(\alpha_d - \mu_d)^\top}{Sigma - (1/D) sum_d (alpha_d - mu_d)(alpha_d - mu_d)'},
+since the M-step sets \eqn{\Sigma}{Sigma} to the average variational
+covariance plus that average outer product. This is the "Global"
+approximation that \pkg{stm}'s \code{estimateEffect()} uses (see
+\code{stm::thetaPosterior()}). sts 1.7.0 and earlier drew with
+\code{object$sigma}, the prior covariance, which also contains the spread
+of the documents around their fitted means and so overstates the
+uncertainty: their standard errors are larger. The internal option
+\code{options(sts.regnsSigma = "prior")} restores that behaviour, to
+reproduce earlier tables.
+
+The scale of each topic's sentiment-discourse values is not identified by
+the bound: multiplying topic \eqn{k}'s values by \eqn{c} and dividing its
+\eqn{\kappa^{(s)}}{kappa_s} by \eqn{c} (with the matching column of
+\eqn{\Gamma}{Gamma} and row and column of \eqn{\Sigma}{Sigma} rescaled)
+leaves the bound and every fitted word distribution unchanged. The scale is
+set only by the lasso penalty of the kappa step and by where the fit
+stops, and it differs between topics. Raw sentiment-discourse coefficients
+therefore cannot be compared across topics, or across fits, by magnitude.
+With \code{standardize = TRUE} each topic's values are divided by
+\eqn{\sqrt{V_k}}{sqrt(V_k)}, with
+\eqn{V_k = \mathrm{Var}_d(\mu_{dk}) + \Sigma_{kk}}{V_k = Var_d(mu_dk) + Sigma_kk},
+the variance of the fitted means across documents plus the prior
+variance: the marginal variance of the values under the fitted prior. This
+quantity rescales with the values, so the standardized coefficients do not
+depend on the arbitrary scale. Signs, \eqn{t} values and \eqn{p} values
+are the same either way. The divisors are returned in the attribute
+\code{"scale"}.
 }
 \examples{
 \donttest{

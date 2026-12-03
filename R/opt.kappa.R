@@ -2,10 +2,11 @@
 #
 # Lasso-penalized multinomial regression for the kappa coefficients, via the
 # distributed Poisson approach (Taddy 2013) on samples aggregated within the
-# levels of initializationVar, with the penalty chosen by AIC. The new
-# coefficients replace the old ones; sts 1.1-1.6 averaged them with the
-# previous values (internal option sts.kappaDamping = 0.5 restores that, for
-# regression tests against 1.6).
+# levels of initializationVar, with the penalty chosen by AIC. The new kappa
+# is the average of the lasso solution and the previous kappa (a half-step),
+# as in sts 1.1-1.6; the first update, at initialization, averages with zero.
+# sts 1.7.0 replaced kappa by the lasso solution instead (internal option
+# sts.kappaDamping = 0 restores that); see NEWS 1.7.1.
 
 
 # glmnet() with maxit and thresh passed the way the installed glmnet expects.
@@ -67,7 +68,8 @@ opt.kappa <- function(phi, alphaS, kappa, estimation = "lasso", numGroups, group
   ## numGroups rows each, coupled only through the shared lambda path and the
   ## joint AIC; the solver reproduces glmnet's lambda_max, grid and dev.ratio
   ## truncation exactly and solves each subproblem to a tighter tolerance than
-  ## glmnet's default thresh = 1e-5. Where it differs from the glmnet path
+  ## the thresh = 1e-5 that sts 1.6 passed to glmnet (glmnet's own default is
+  ## 1e-7). Where it differs from the glmnet path
   ## (about 2% of words on poliblog2k) glmnet refit at thresh = 1e-12 agrees
   ## with it, so the differences are glmnet's convergence error, not the
   ## solver's. solver = "glmnet" keeps the 1.6 code path below.
@@ -80,10 +82,11 @@ opt.kappa <- function(phi, alphaS, kappa, estimation = "lasso", numGroups, group
                             nlambda = 250L, lambda_min_ratio = 0.001,
                             devmax = 0.999, tol = 1e-10, cores = cores,
                             ## internal diagnostic options (not user-facing):
-                            ## weight on the old kappa (sts 1.1-1.6: 0.5, the
-                            ## half-step (coef + kappa)/2; 1.7: 0), and penalty selection
+                            ## weight on the old kappa (default 0.5, the
+                            ## half-step (coef + kappa)/2 of sts 1.1-1.6 and
+                            ## 1.7.1; 1.7.0: 0), and penalty selection
                             ## (0 = AIC as in 1.6, 1 = least-penalised point)
-                            damping = getOption("sts.kappaDamping", 0),
+                            damping = getOption("sts.kappaDamping", 0.5),
                             select  = if (is.null(lambda_fixed)) as.integer(getOption("sts.kappaSelect", 0L)) else 2L,
                             lambda_fixed = lambda_fixed)
     kappa$kappa_t <- res$kappa_t
@@ -92,7 +95,7 @@ opt.kappa <- function(phi, alphaS, kappa, estimation = "lasso", numGroups, group
     return(kappa)
   }
   penalty.factor <- c(rep(1, K), rep(1, K))
-  damping <- getOption("sts.kappaDamping", 0)
+  damping <- getOption("sts.kappaDamping", 0.5)
 
   phi_sum   <- safelog(unlist(lapply(phi, colSums)))  # numGroups*K vector
   x1_agg    <- matrix(rep(diag(K), numGroups), ncol = K, byrow = TRUE)

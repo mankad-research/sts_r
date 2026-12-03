@@ -21,22 +21,61 @@
 #' "method of composition"); default 25, as in earlier versions.
 #' @param nsims_se Number of draws from each regression's sampling distribution
 #' per document-level draw; default 250.
+#' @param standardize Logical. If \code{TRUE} (default), the
+#' sentiment-discourse regressions are reported in standard deviations of
+#' each topic's sentiment-discourse values: every draw for topic \eqn{k} is
+#' divided by \eqn{\sqrt{V_k}}{sqrt(V_k)}, where \eqn{V_k}{V_k} is the
+#' variance of those values across documents under the fitted prior (see
+#' Details). \code{FALSE} reports them on the model's own scale, as sts 1.7.0
+#' and earlier did. Prevalence tables are not affected.
 #'
 #' @details The regressions account for uncertainty in the latent document-level
 #' variables by the method of composition: \code{nsims} times, the prevalence
 #' and sentiment-discourse values of every document are drawn from a normal
-#' distribution centred at their estimates with covariance \code{object$sigma},
-#' each outcome is regressed on the covariates, and \code{nsims_se} draws are
-#' taken from each fitted regression's sampling distribution. Estimates and
-#' standard errors are the mean and standard deviation of the pooled draws.
-#' Results depend on the random number generator; call \code{set.seed()} first
-#' for reproducible tables.
+#' distribution centred at their estimates, each outcome is regressed on the
+#' covariates, and \code{nsims_se} draws are taken from each fitted
+#' regression's sampling distribution. Estimates and standard errors are the
+#' mean and standard deviation of the pooled draws. Results depend on the
+#' random number generator; call \code{set.seed()} first for reproducible
+#' tables.
+#'
+#' The draws share one covariance matrix, the average of the documents'
+#' variational (Laplace) covariances. It is computed as
+#' \eqn{\Sigma - \frac{1}{D}\sum_d (\alpha_d - \mu_d)(\alpha_d - \mu_d)^\top}{Sigma - (1/D) sum_d (alpha_d - mu_d)(alpha_d - mu_d)'},
+#' since the M-step sets \eqn{\Sigma}{Sigma} to the average variational
+#' covariance plus that average outer product. This is the "Global"
+#' approximation that \pkg{stm}'s \code{estimateEffect()} uses (see
+#' \code{stm::thetaPosterior()}). sts 1.7.0 and earlier drew with
+#' \code{object$sigma}, the prior covariance, which also contains the spread
+#' of the documents around their fitted means and so overstates the
+#' uncertainty: their standard errors are larger. The internal option
+#' \code{options(sts.regnsSigma = "prior")} restores that behaviour, to
+#' reproduce earlier tables.
+#'
+#' The scale of each topic's sentiment-discourse values is not identified by
+#' the bound: multiplying topic \eqn{k}'s values by \eqn{c} and dividing its
+#' \eqn{\kappa^{(s)}}{kappa_s} by \eqn{c} (with the matching column of
+#' \eqn{\Gamma}{Gamma} and row and column of \eqn{\Sigma}{Sigma} rescaled)
+#' leaves the bound and every fitted word distribution unchanged. The scale is
+#' set only by the lasso penalty of the kappa step and by where the fit
+#' stops, and it differs between topics. Raw sentiment-discourse coefficients
+#' therefore cannot be compared across topics, or across fits, by magnitude.
+#' With \code{standardize = TRUE} each topic's values are divided by
+#' \eqn{\sqrt{V_k}}{sqrt(V_k)}, with
+#' \eqn{V_k = \mathrm{Var}_d(\mu_{dk}) + \Sigma_{kk}}{V_k = Var_d(mu_dk) + Sigma_kk},
+#' the variance of the fitted means across documents plus the prior
+#' variance: the marginal variance of the values under the fitted prior. This
+#' quantity rescales with the values, so the standardized coefficients do not
+#' depend on the arbitrary scale. Signs, \eqn{t} values and \eqn{p} values
+#' are the same either way. The divisors are returned in the attribute
+#' \code{"scale"}.
 #'
 #' @return An object of class \code{"STSRegns"}: a list of \eqn{2K}
 #' coefficient tables (columns Estimate, Std. Error, t value, Pr(>|t|)), named
 #' \code{"Topic k prevalence"} and \code{"Topic k sentiment"}. The first \eqn{K}
 #' are for prevalence (the expected topic proportions) and the last \eqn{K} for
-#' sentiment-discourse. It has \code{print}, \code{coef}, \code{vcov},
+#' sentiment-discourse, standardized unless \code{standardize = FALSE}. It
+#' has \code{print}, \code{coef}, \code{vcov},
 #' \code{confint} and \code{as.data.frame} methods, and can be indexed like
 #' the plain list returned by sts 1.6 and earlier.
 #' @seealso \code{\link{printRegnTables}}, \code{\link{coef.STSRegns}}
@@ -53,10 +92,13 @@
 #' printRegnTables(x = regns)
 #' }
 #' @export
-estimateRegns = function(object, prevalence_sentiment, corpus, nsims = 25, nsims_se = 250) {
+estimateRegns = function(object, prevalence_sentiment, corpus, nsims = 25, nsims_se = 250,
+                         standardize = TRUE) {
   .check_sts(object)
+  if (!is.logical(standardize) || length(standardize) != 1L || is.na(standardize))
+    stop("'standardize' must be TRUE or FALSE.", call. = FALSE)
   alpha <- object$alpha
-  sigma <- object$sigma
+  sigma <- .regns_sigma(object)
 
   if (inherits(prevalence_sentiment, "formula")) {
     if (is.null(corpus$meta)) stop("'corpus' has no $meta data frame for the formula.", call. = FALSE)
@@ -90,12 +132,13 @@ estimateRegns = function(object, prevalence_sentiment, corpus, nsims = 25, nsims
     t(ev$vectors %*% (t(ev$vectors) * sqrt(pmax(ev$values, 0))))
   })
   P <- ncol(alpha)
+  scale <- if (standardize) .sentiment_scale(object) else rep(1, K)
   storage <- vector("list", 2 * K)
   for (i in seq_len(nsims)) {
     draws <- alpha + matrix(stats::rnorm(D * P), D, P) %*% R
     eta <- cbind(draws[, seq_len(K - 1), drop = FALSE], 0)
     theta <- exp(eta - matrixStats::rowLogSumExps(eta))
-    ysims <- cbind(theta, draws[, seq_len(K) + K - 1, drop = FALSE])
+    ysims <- cbind(theta, sweep(draws[, seq_len(K) + K - 1, drop = FALSE], 2, scale, "/"))
     for (k in seq_len(2 * K)) storage[[k]][[i]] <- fit_one(ysims[, k])
   }
 
@@ -118,8 +161,49 @@ estimateRegns = function(object, prevalence_sentiment, corpus, nsims = 25, nsims
   }
   labs <- c(sprintf("Topic %d prevalence", seq_len(K)), sprintf("Topic %d sentiment", seq_len(K)))
   names(tables) <- names(vcovs) <- labs
+  names(scale) <- sprintf("Topic %d sentiment", seq_len(K))
   structure(tables, class = "STSRegns", vcov = vcovs, df.residual = rdf, K = K,
-            nsims = nsims, nsims_se = nsims_se)
+            nsims = nsims, nsims_se = nsims_se, standardized = standardize, scale = scale)
+}
+
+## Standard deviation of each topic's sentiment-discourse values under the
+## fitted prior, sqrt(Var_d(mu_dk) + Sigma_kk), used to standardize the
+## sentiment-discourse coefficients.  It rescales with the values along the
+## direction in which the bound is flat (alpha_k * c, kappa_s / c, with Gamma
+## and Sigma to match), so standardized coefficients do not depend on it.
+.sentiment_scale <- function(object) {
+  K <- .sts_K(object)
+  sidx <- seq_len(K) + K - 1
+  mu <- object$mu
+  if (is.null(mu) || !identical(dim(mu), rev(dim(object$alpha)))) {
+    warning("The fit has no fitted means (mu) matching alpha; standardizing by the standard ",
+            "deviation of the estimated sentiment-discourse values instead.", call. = FALSE)
+    return(apply(object$alpha[, sidx, drop = FALSE], 2, stats::sd))
+  }
+  v <- apply(mu[sidx, , drop = FALSE], 1, stats::var) + diag(object$sigma)[sidx]
+  sqrt(v)
+}
+
+## Covariance of the draws in estimateRegns(): the average variational
+## covariance, Sigma - crossprod(alpha - mu) / D, as in stm's thetaPosterior
+## (type = "Global").  opt.sigma() sets Sigma = (crossprod(alpha - mu) + nu) / D
+## with nu the sum of the documents' covariances (-H_d)^-1, so this recovers
+## nu / D up to rounding.  options(sts.regnsSigma = "prior") gives the prior
+## covariance object$sigma, as sts <= 1.7.0 used.
+.regns_sigma <- function(object) {
+  opt <- getOption("sts.regnsSigma", "variational")
+  if (!is.character(opt) || length(opt) != 1L || !opt %in% c("variational", "prior"))
+    stop('option sts.regnsSigma must be "variational" (default) or "prior"', call. = FALSE)
+  if (identical(opt, "prior")) return(object$sigma)
+  mu <- object$mu
+  if (is.null(mu) || !identical(dim(mu), rev(dim(object$alpha)))) {
+    warning("The fit has no fitted means (mu) matching alpha; using the prior covariance ",
+            "object$sigma, as sts 1.7.0 and earlier did.", call. = FALSE)
+    return(object$sigma)
+  }
+  dev <- object$alpha - t(mu)
+  S <- object$sigma - crossprod(dev) / nrow(dev)
+  (S + t(S)) / 2
 }
 
 ## Which tables of an STSRegns object a (topic, type) selection refers to.

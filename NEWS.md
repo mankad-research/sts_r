@@ -1,3 +1,92 @@
+# sts 1.7.1
+
+## Changes that affect results
+
+* **The kappa update is damped again.** At each M-step kappa is set to the
+  average of the new lasso solution and the previous kappa (a half-step), as
+  in sts 1.1 to 1.6; the first update, at initialization, averages with
+  zero. 1.7.0 used the lasso solution alone. Neither update maximizes the
+  bound (the lasso maximizes a penalized Poisson approximation of it), and
+  with the corrected bound below the damped update reached a higher bound
+  and better held-out fit on larger corpora in our comparisons.
+  `options(sts.kappaDamping = 0)` gives 1.7.0's update.
+* **Standardized sentiment-discourse coefficients.** `estimateRegns()` and
+  `coef()` now report the sentiment-discourse coefficients in standard
+  deviations of each topic's sentiment-discourse values under the fitted
+  prior, sqrt(Var_d(mu_dk) + Sigma_kk). The bound does not identify the
+  scale of a topic's values (multiplying them by c and dividing the topic's
+  kappa_s by c, with Gamma and Sigma rescaled to match, changes neither the
+  bound nor any word distribution); the scale is set only by the lasso
+  penalty and by where the fit stops, separately for each topic. Raw
+  coefficients therefore cannot be compared across topics or fits by their
+  size, while standardized ones do not depend on the scale. Signs, t values
+  and p values are the same either way. `standardize = FALSE` gives the
+  model's scale, as before; the divisors are in `attr(x, "scale")`, and
+  `printRegnTables()` says when the tables are standardized.
+* **Bug fix: the reported bound.** The bound reported in `elbo`, and used by
+  the stopping rule and to choose the returned iterate, now matches the
+  approximate ELBO of Chen and Mankad (2025, Management Science,
+  Proposition 1): for each document, f(alpha_d) - (1/2) log det(-H_d) -
+  (1/2) log det(Sigma), where H_d is the Hessian of the document objective
+  at its mode. Earlier releases used f(alpha_d) + (1/4) log det(-H_d) -
+  (1/2) log det(Sigma), which is not the Laplace approximation of the ELBO
+  and grows without limit as Sigma shrinks. The estimates at any given
+  iteration are unchanged, but the reported values, the iteration at which a
+  fit stops and the iterate it returns can differ. `diagnostics$elboLap` is
+  the new Laplace term; `options(sts.bound = "1.6")` restores the old one.
+* **Stopping rule.** A fit now stops when the best bound so far has improved
+  by less than `convTol` (relative) over the last `patience` iterations
+  (default now 20), and returns the iterate with the highest bound. 1.7.0
+  stopped when a single iteration changed the bound by less than `convTol`,
+  or after `patience` consecutive decreases. The bound is not monotone for
+  this model, because the kappa step works on a penalized approximation of
+  it with the penalty re-selected by AIC; a test on a single iteration then
+  stops wherever one step happens to be small. The per-iteration warning
+  about a decrease is gone, and `allow.neg.change = TRUE` still gives 1.6's
+  rule (stop at the first decrease, return the last iterate).
+* **Accuracy of the interpolated log-partition functions.** With
+  `logZ = "interpolated"` or `"auto"`, each topic's table now has its own
+  step, min(`logZSpacing`, 0.1 / S_k), where S_k is the largest |kappa_s| of
+  topic k. The interpolation error depends on the step only through
+  h S_k, and S_k can grow large when a rare word's coefficient grows on a
+  small corpus; 1.7.0 used one step for all topics and could then be
+  inaccurate at the level that matters for the stopping rule. `logZ =
+  "auto"` now decides for each topic at every E-step whether to tabulate it
+  or sum exactly. `options(sts.logZMaxhS = 0)` restores the 1.7.0 spacing.
+* **`estimateRegns()` draws with stm's covariance.** The document-level
+  variables are now drawn with the average of the documents' variational
+  covariances (stm's "Global" approximation in `estimateEffect()`), rather
+  than with `sigma`, the prior covariance, which also contains the spread of
+  the documents around their fitted means and overstated the uncertainty.
+  Standard errors are typically smaller; the estimates change only by
+  simulation noise. `options(sts.regnsSigma = "prior")` restores the old
+  draws.
+
+To reproduce an sts 1.6 fit, use `kappaSolver = "glmnet"`, `logZ = "exact"`,
+`allow.neg.change = TRUE`, `maxIter = 100` and
+`options(sts.recoverL2 = "expgrad", sts.bound = "1.6")`.
+
+## Package
+
+* `esthcpp()`, `lgaecpp()` and `lpbdcpp()`, the R-callable C++ routines of
+  sts 1.6's E-step, are no longer exported; nothing in the package calls
+  them, and the tests keep them as reference implementations.
+* `diagnostics` has a new column, `ncholfix`: the number of documents whose
+  negative Hessian at the E-step's optimum was not positive definite and was
+  repaired (by 1.6's diagonal fix-up) before inversion.
+* The internal diagnostic `options(sts.traceBound = TRUE)` evaluates the
+  bound after each M-step update with the same log-partition backend as the
+  E-step.
+* New tests for text preparation, the `"stm"` initialization,
+  `topicSemanticCoherence()`, `findRepresentativeDocs()`,
+  `plotRepresentativeDocs()` and the standardized coefficients. The
+  benchmark script (`benchmarks/`, not in the package build) gains
+  time-to-solution, matched-estimator, ablation and large-K parts.
+* The vignette has been rewritten for 1.7.1: the model, the workflow on the
+  Gadarian data, convergence and the stopping rule, the estimation settings,
+  and how to reproduce earlier releases. Its source is in
+  `vignettes/source/`.
+
 # sts 1.7
 
 Version 1.7 makes estimation much faster; changes the kappa update, the
@@ -7,9 +96,7 @@ affect results" below.
 
 ## Speed
 
-On the Yelp example of the package paper (35,961 reviews, 3,041 words,
-K = 10) one EM iteration takes 5.4 s on one thread and 2.9 s on two, against
-about 517 s in sts 1.6 (96x and 181x).
+Estimation is much faster, most of all on large corpora and vocabularies.
 
 * The per-document E-step runs in C++ (`src/estep.cpp`). The three sums over
   the vocabulary it needs are each topic's log-partition function and its first
@@ -33,7 +120,7 @@ about 517 s in sts 1.6 (96x and 181x).
   parallel with RcppParallel. Results are identical for any number of threads.
   The default is `getOption("sts.cores", 1L)`.
 * New argument `estepOptimizer = "newton"`: a Newton E-step with the exact
-  Hessian, about 3x faster than BFGS with `logZ = "exact"` (no faster with
+  Hessian, faster than BFGS with `logZ = "exact"` (but not with
   interpolation). BFGS remains the default.
 
 ## Changes that affect results
@@ -48,19 +135,15 @@ about 517 s in sts 1.6 (96x and 181x).
   `bestIter` and `diagnostics` (the bound's data-fit and Laplace terms and the
   changes in alpha and kappa at each iteration).
 * **Defaults `maxIter = 500` (was 100) and `patience = 5` (was 1).** With the
-  faster estimation, fits can run to convergence: on the Gadarian corpus 8 of
-  9 fits converged within 351 iterations, while at 100 iterations only 1 had.
-  Held-out likelihood was essentially unchanged (the extra iterations mainly
-  raise the bound), but the estimates are those of a converged fit rather than
-  of wherever the cap fell. `sts()` now warns when it stops at `maxIter`, and
-  the fit has a `converged` component. With `patience = 1`, a single dip in the
-  (non-monotone) bound could end a fit early; one Gadarian fit stopped at
-  iteration 2.
+  faster estimation, fits can run to convergence, so the estimates are those
+  of a converged fit rather than of wherever the cap fell. `sts()` now warns
+  when it stops at `maxIter`, and the fit has a `converged` component. With
+  `patience = 1`, a single dip in the (non-monotone) bound could end a fit
+  early.
 * **Kappa update.** sts 1.1 to 1.6 replaced kappa by the average of the new
   estimate and the previous one at each M-step. This half-step is not part of
   the method of Chen and Mankad (2025) and meant the M-step did not maximize
-  the bound; it has been removed. Bounds are higher, and held-out likelihood is
-  equal or slightly better on the test corpora.
+  the bound; it has been removed. (Restored in 1.7.1; see there.)
 * **`estimateRegns()` prevalence tables (bug fix).** When simulated topic
   proportions were formed, the reference topic's logit was set to 1 instead of
   0, inflating topic K's proportion and biasing all prevalence estimates. Fixed;
@@ -70,17 +153,19 @@ about 517 s in sts 1.6 (96x and 181x).
   initialization (`initialization = "anchor"`, the default) finds, for each
   word, the weights on the simplex that best reconstruct its co-occurrence row
   from the anchor words. stm and sts 1.1 to 1.6 solved this by exponentiated
-  gradient with a fixed step of 50, about 100 times too large for these
-  problems: on the Gadarian corpus 454 of 462 words never converged, the
-  iterates oscillated until the 500-iteration cap, and a rounding-level change
-  in the inputs could change the weights completely. The initialization was
-  therefore neither the least-squares solution nor the same on different
-  platforms. sts 1.7 solves each problem to convergence (projected gradient
-  with exact projection onto the simplex), reaching at least as good a fit for
-  every word and the same initialization on every platform. Fitted models
-  differ from 1.6; on the Gadarian corpus, held-out likelihood was better at
-  K = 3, similar at K = 5 and slightly worse at K = 10.
-  `options(sts.recoverL2 = "expgrad")` restores the old solver.
+  gradient with a fixed step of 50. That iteration is stable only for steps
+  below about K / (largest eigenvalue of the anchor rows' Gram matrix), which
+  depends on the corpus. On small vocabularies the step can be far above
+  that limit: the iterates then oscillate until the iteration cap, and a
+  rounding-level change in the inputs can change the weights completely, so
+  the initialization is neither the least-squares solution nor the same on
+  different platforms. On larger vocabularies the old solver converges but
+  stops short of the minimum. sts 1.7 solves each problem to convergence
+  (projected gradient with exact projection onto the simplex), reaching at
+  least as good a fit for every word and the same initialization on every
+  platform. Fitted models differ from 1.6, and the final fit is not
+  necessarily better: a converged initialization is a different starting
+  point. `options(sts.recoverL2 = "expgrad")` restores the old solver.
 * **Kappa M-step path truncation.** glmnet stops a lambda path when the
   deviance ratio exceeds 0.999 or when it has improved by less than a
   relative 1e-4 over the last four points. The C++ solver applied only the

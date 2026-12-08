@@ -58,8 +58,10 @@
   covariances (stm's "Global" approximation in `estimateEffect()`), rather
   than with `sigma`, the prior covariance, which also contains the spread of
   the documents around their fitted means and overstated the uncertainty.
-  Standard errors are typically smaller; the estimates change only by
-  simulation noise. `options(sts.regnsSigma = "prior")` restores the old
+  Standard errors are typically smaller. The sentiment-discourse estimates
+  change only by simulation noise; the prevalence estimates also move,
+  typically by a fraction of a standard error, because their draws pass
+  through the softmax. `options(sts.regnsSigma = "prior")` restores the old
   draws.
 
 To reproduce an sts 1.6 fit, use `kappaSolver = "glmnet"`, `logZ = "exact"`,

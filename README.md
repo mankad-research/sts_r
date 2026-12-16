@@ -1,6 +1,6 @@
 ## sts: An R Package for the Structural Topic and Sentiment-Discourse Model
 
-Authors: [Shawn Mankad](http://mankad-research.github.io) and [Li Chen](https://business.cornell.edu/faculty-research/faculty/lc785/)
+Authors: [Shawn Mankad](https://mankad-research.github.io/) and [Li Chen](https://business.cornell.edu/faculty-research/faculty/lc785/)
 
 Please email all comments/questions to smankad [AT] ncsu.edu
 
@@ -41,7 +41,7 @@ printRegnTables(regns, topics = 1)
 Add `cores = 2` (or more) to `sts()` to use several threads.
 
 ### Installation Instructions
-Assuming you already have R installed (if not see http://www.r-project.org/),
+Assuming you already have R installed (if not see https://www.r-project.org/),
 to install the CRAN version, simply use:
 ```
 install.packages("sts")

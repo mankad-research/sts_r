@@ -19,7 +19,7 @@
 \newcommand{\code}[1]{\texttt{#1}}
 \setlength{\parskip}{4pt}
 
-\title{Using the \pkg{sts} Package (Version 1.7.1)}
+\title{Using the \pkg{sts} Package (Version 1.7.2)}
 \author{Shawn Mankad\\North Carolina State University \and Li Chen\\Cornell University}
 \date{November 2026}
 
@@ -39,7 +39,7 @@ discussed (a latent sentiment-discourse value for each topic in each
 document). This vignette shows how to prepare text for the \pkg{sts} package,
 fit the model, read the fitted object and its convergence record, estimate
 the covariate effects with their uncertainty, and choose the estimation
-settings. It describes version 1.7.1; the changes from earlier releases are
+settings. It describes version 1.7.2; the changes from earlier releases are
 listed in the package's \code{NEWS} file and summarized in
 Section~\ref{sec:versions}.
 \end{abstract}
@@ -399,7 +399,8 @@ faster when \code{logZ = "exact"}.
 Version 1.7 made estimation much faster and changed several defaults;
 1.7.1 corrected the reported bound, the stopping rule, the accuracy of the
 tables at large $S_k$ and the covariance used by \code{estimateRegns()},
-and reports standardized sentiment-discourse coefficients. The
+and reports standardized sentiment-discourse coefficients; 1.7.2 changed the
+weight of the $\kappa$ update. The
 \code{NEWS} file lists every change and its effect on results. In short:
 \begin{itemize}
 \item Up to 1.7.0, the reported bound used the term
@@ -415,10 +416,15 @@ initialization; \code{options(sts.recoverL2 = "expgrad")} restores it.
 \item Up to 1.7.0, \code{estimateRegns()} and \code{coef()} reported the
 sentiment-discourse coefficients on the model's own scale;
 \code{standardize = FALSE} does so.
+\item Each $\kappa$ update averages the new Poisson-lasso solution with the
+previous $\kappa$. Up to 1.7.1 (except 1.7.0) the weights were one half
+each; since 1.7.2 the new solution has weight 0.4.
+\code{options(sts.kappaDamping = 0.5)} restores the half-step (the option is
+the weight on the previous $\kappa$).
 \end{itemize}
 A fit of \pkg{sts}~1.6 is reproduced, up to floating-point reassociation, by
 <<recipe16, eval=FALSE>>=
-options(sts.recoverL2 = "expgrad", sts.bound = "1.6")
+options(sts.kappaDamping = 0.5, sts.recoverL2 = "expgrad", sts.bound = "1.6")
 fit16 <- sts(~ treatment * pid_rep, ~ noTreatment, out, K = 3,
              kappaSolver = "glmnet", logZ = "exact",
              allow.neg.change = TRUE, maxIter = 100)

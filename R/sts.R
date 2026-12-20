@@ -55,10 +55,12 @@
 #' along a regularization path. This uses the factorized Poisson approximation
 #' to the multinomial of Taddy (2013), Distributed Multinomial Regression; see
 #' Chen and Mankad (2025) on the implementation here. At each M-step the new
-#' kappa is the average of the lasso solution and the previous kappa (a
-#' half-step), as in sts 1.1 to 1.6; sts 1.7.0 used the lasso solution
-#' alone, and the internal option \code{options(sts.kappaDamping = 0)}
-#' restores that. The \code{"adjusted"} option was removed in sts 1.7; it
+#' kappa is a weighted average of the lasso solution and the previous kappa,
+#' an exponential smoothing of all M-step solutions so far: by default 0.4 on
+#' the new solution and 0.6 on the previous kappa (since sts 1.7.2). The
+#' internal option \code{options(sts.kappaDamping = d)} sets the weight
+#' \code{d} on the previous kappa: \code{0.5}, the half-step of sts 1.1 to
+#' 1.6 and 1.7.1, or \code{0}, the lasso solution alone, as in sts 1.7.0. The \code{"adjusted"} option was removed in sts 1.7; it
 #' now gives a warning and uses \code{"lasso"}.
 #' @param verbose A logical flag indicating whether information should be
 #' printed to the screen.  

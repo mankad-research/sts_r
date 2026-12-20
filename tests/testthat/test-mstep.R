@@ -80,11 +80,22 @@ test_that("the M-step takes the sts 1.6 half-step; damping = 0 replaces kappa", 
   expect_equal(r5$kappa_t, (r0$kappa_t + s$kappa$kappa_t) / 2, tolerance = 1e-14)
   expect_equal(r5$kappa_s, (r0$kappa_s + s$kappa$kappa_s) / 2, tolerance = 1e-14)
   expect_identical(r0$lambda, r5$lambda)
-  ## opt.kappa() averages with the previous kappa by default (as sts 1.1-1.6
-  ## and 1.7.1); the internal option sts.kappaDamping = 0 gives 1.7.0's update
+  ## the default weight on the previous kappa is 0.6 (sts 1.7.2): 0.4 on the
+  ## new lasso solution
+  r6 <- cpp_mstep(s, damping = 0.6)
+  expect_equal(r6$kappa_t, 0.4 * r0$kappa_t + 0.6 * s$kappa$kappa_t, tolerance = 1e-14)
+  expect_equal(r6$kappa_s, 0.4 * r0$kappa_s + 0.6 * s$kappa$kappa_s, tolerance = 1e-14)
+  expect_identical(r0$lambda, r6$lambda)
+  ## opt.kappa() uses that default; sts.kappaDamping = 0.5 gives the half-step
+  ## of sts 1.1-1.6 and 1.7.1, and 0 gives 1.7.0's update
   k <- sts:::opt.kappa(s$phi, s$alphaS, s$kappa, numGroups = s$numGroups, group = s$group,
                        V = length(s$mv), mv = s$mv)
-  expect_identical(unclass(k)[c("kappa_t", "kappa_s")], list(kappa_t = r5$kappa_t, kappa_s = r5$kappa_s))
+  expect_identical(unclass(k)[c("kappa_t", "kappa_s")], list(kappa_t = r6$kappa_t, kappa_s = r6$kappa_s))
+  old5 <- options(sts.kappaDamping = 0.5)
+  k5 <- sts:::opt.kappa(s$phi, s$alphaS, s$kappa, numGroups = s$numGroups, group = s$group,
+                        V = length(s$mv), mv = s$mv)
+  options(old5)
+  expect_identical(unclass(k5)[c("kappa_t", "kappa_s")], list(kappa_t = r5$kappa_t, kappa_s = r5$kappa_s))
   old <- options(sts.kappaDamping = 0); on.exit(options(old))
   k0 <- sts:::opt.kappa(s$phi, s$alphaS, s$kappa, numGroups = s$numGroups, group = s$group,
                         V = length(s$mv), mv = s$mv)

@@ -1,3 +1,20 @@
+# sts 1.7.2
+
+## Changes that affect results
+
+* **The weight of the kappa update.** The kappa update is a weighted average
+  of the new lasso solution and the previous kappa, that is, an exponential
+  smoothing of all M-step solutions so far. Its weight on the new solution is
+  now 0.4 instead of the half-step 0.5 of sts 1.1 to 1.6 and 1.7.1. In our
+  comparisons on four corpora (held-out splits at K = 10 and 25) the smaller
+  weight gave better held-out fit in most fits, at about the same number of
+  iterations. `options(sts.kappaDamping = 0.5)` restores the half-step (the
+  option is the weight on the previous kappa), and `options(sts.kappaDamping
+  = 0)` gives 1.7.0's undamped update.
+
+To reproduce an sts 1.6 fit, the recipe of 1.7.1 below still applies; it
+sets `sts.kappaDamping = 0.5` explicitly.
+
 # sts 1.7.1
 
 ## Changes that affect results

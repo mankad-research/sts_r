@@ -18,11 +18,12 @@ The package currently includes functionality to:
 
 As of version 1.6, sts no longer requires the [stm](https://github.com/bstewart/stm) package: the initialization routines and text-preparation helpers that sts previously borrowed from stm are now included in sts itself.
 
-### What's new in 1.7 and 1.7.1 (development version)
+### What's new in 1.7 to 1.7.2
 
 * **Much faster estimation.** The E-step runs in C++ with a per-document cost that depends on the document's distinct words rather than the vocabulary; the log-partition functions can be tabulated and interpolated (`logZ`); the kappa M-step has a dedicated Poisson-lasso solver; and the E-step, M-step and initialization run in parallel (`cores`), with results identical for any number of threads.
 * **Convergence.** `sts()` reports the approximate ELBO of Chen and Mankad (2025, Proposition 1), stops when the best bound has stopped improving over a window of iterations (`patience`), and returns the iterate with the highest bound. The bound is not monotone for this model; see the vignette.
 * **Standardized coefficients.** `estimateRegns()` and `coef()` report sentiment-discourse effects in standard deviations of each topic's sentiment-discourse values (`standardize = FALSE` for the model's own scale), because the scale of those values is not identified.
+* **The kappa update.** Each kappa update is an exponential smoothing of the M-step solutions, with weight 0.4 on the new one since 1.7.2 (0.5 before), which fit held-out data better in our comparisons.
 * **Reproducibility.** The anchor-word initialization is solved to convergence, so it is the same on every platform. Settings that reproduce sts 1.6 fits are given in `NEWS.md` and the vignette.
 
 See [NEWS.md](NEWS.md) for the full list of changes.
